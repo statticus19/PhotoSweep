@@ -1,0 +1,247 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PhotoSweep</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:900px;background:#0e1116;color:#f0f2f6;font:16px system-ui;padding:14px 16px}header,footer,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:14px}b{letter-spacing:-.6px;font-size:21px}em{color:#7ce4c7;font-style:normal}button,label,select{background:#222831;color:inherit;font:600 14px system-ui;padding:11px 14px;border:none;border-radius:20px;cursor:pointer}button:disabled{opacity:.4}button:hover,label:hover{filter:brightness(1.25)}small,p{color:#b1bac9;font-size:13px}main{display:flex;flex-direction:column;height:calc(100dvh - 88px);min-height:460px;gap:12px}article{flex:1;background:#07090c;position:relative;min-height:0;border-radius:22px;overflow:hidden;display:grid;place-items:center;touch-action:pan-y pinch-zoom}article img,article video{position:absolute;width:100%;height:100%;object-fit:contain}article img{pointer-events:none}#stamp{position:absolute;top:15%;font:bold 28px system-ui;transform:rotate(-8deg);background:#10141cea;border-radius:12px;padding:10px;pointer-events:none}#stamp:empty{display:none}nav{justify-content:center;gap:3vw}nav button{font-size:16px;padding:16px 20px;border-radius:30px}#keep{background:#7ce4c7;color:#102e25}#reject{background:#49252e;color:#ff9da7}#name,.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}progress{width:100%;height:5px;accent-color:#7ce4c7}footer{justify-content:center;flex-wrap:wrap}dialog{background:#171b23;color:inherit;width:min(94%,520px);border:none;border-radius:20px;padding:22px}dialog::backdrop{background:#050608c9}.row{padding:10px 0;border-bottom:1px solid #333a45}.row img,.row video{width:54px;height:54px;object-fit:cover;border-radius:8px}.row span{flex:1}#hint{text-align:center}h2{font-size:20px}#source{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:430px){nav button,button,select{padding:12px 10px;font-size:14px}b{font-size:18px}footer{gap:4px}}
+</style>
+<header><b><em>◩</em> PhotoSweep</b><button id=library>Library</button><button id=trash>Queue · 0</button></header>
+<main><div class=row><small id=count></small><select aria-label="Media type" id=filter><option>All media</option><option>Photos</option><option>Videos</option></select></div><progress id=bar></progress>
+<article id=stage><div id=empty></div><div id=stamp></div></article>
+<div class=row><strong id=name></strong><small id=size></small></div>
+<nav><button id=reject>× Reject</button><button id=skip>↑ Skip</button><button id=keep>✓ Keep</button></nav>
+<footer><button id=undo>↶ Undo</button><button id=mix>Shuffle</button><button id=zoom>Expand</button></footer><small id=hint>0.2.6 · Read-only preview · Nothing will be deleted</small></main>
+<dialog id=panel><button style="float:right" id=closePanel>Done</button><h2 id=heading></h2><section id=source><button hidden id=nas>Open DSM Photos</button><label>Choose files<input hidden multiple type=file accept="image/*,video/*" id=files></label><label>Choose folder<input hidden type=file webkitdirectory multiple id=folder></label><button id=demo>Sample scenes</button></section><p id=summary></p><section id=list></section></dialog>
+<script>
+const $=id=>document.getElementById(id), day=86400000;
+let saving=false,nasMode=false;
+let items=[],queue=[],historyStack=[],marks={},urls=[],demoMode=true,ready=false;
+let dsmToken='';
+async function refreshSession(){
+ dsmToken='';
+ try{
+  const response=await fetch('/webman/login.cgi',{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store'});
+  if(!response.ok)return;
+  const login=await response.json();
+  const value=login?.SynoToken??login?.data?.SynoToken;
+  if(typeof value==='string'&&/^[!-~]{1,512}$/.test(value))dsmToken=value;
+ }catch{} // DSM configurations that authenticate by cookie can still proceed.
+}
+function requestDSM(path,options={}){
+ const headers={...options.headers};
+ if(dsmToken)headers['X-SYNO-TOKEN']=dsmToken;
+ return fetch(path,{...options,headers,credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store'})
+}
+function preview(m,x){
+ const fail=m.onerror;
+ if(x.path&&dsmToken){
+  m.onerror=async()=>{
+   m.onerror=fail;
+   if(!m.isConnected)return;
+   try{
+    const res=await requestDSM(x.url);
+    if(!res.ok||! /^(image|video)\//.test(res.headers.get('Content-Type')))throw Error();
+    const blob=await res.blob();
+    if(!m.isConnected)return;
+    const src=URL.createObjectURL(blob);urls.push(src);m.src=src
+   }catch{fail?.()}
+  }
+ }
+ m.src=url(x)
+}
+async function stationLibrary(){
+ const headers={'X-PhotoSweep':'1'};
+ const state=await requestDSM('library.cgi?action=marks',{headers});
+ const saved=await state.json().catch(()=>null);
+ if(!state.ok||!saved?.marks)throw Error('Review database HTTP '+state.status);
+ const folders=['/home/Photos'], rows=[], seen=new Set();
+ let skipped=0;
+ for(let index=0;index<folders.length;index++){
+  const dir=folders[index];
+  if(seen.has(dir))continue;
+  seen.add(dir);
+  $('summary').textContent='File Station · '+seen.size+' folders · '+rows.length+' items';
+  for(let offset=0;;){
+   const params=new URLSearchParams({api:'SYNO.FileStation.List',version:'2',method:'list',
+    folder_path:JSON.stringify(dir),additional:'["size","time","mount_point_type"]',limit:'500',offset:String(offset)});
+   const res=await requestDSM('/webapi/entry.cgi?'+params);
+   const body=await res.json().catch(()=>null);
+   if(!res.ok||!body?.success||!Array.isArray(body.data?.files)){
+    const code=body?.error?.code;
+    if(index&&[403,407,408].includes(code)){skipped++;break}
+    throw Error('File Station List · HTTP '+res.status+' · API '+(Number(code)||'unavailable'))
+   }
+   const files=body.data.files;
+   for(const entry of files){
+    const {name,path,isdir,additional:info}=entry;
+    if(!name||/^[.@#]/.test(name)||name.includes('/')||path!==dir+'/'+name||entry.islink)continue;
+    if(info?.mount_point_type&&info.mount_point_type!=='none'){skipped++;continue}
+    if(isdir){if(path.split('/').length<66)folders.push(path);continue}
+    if(!/\.(jpe?g|png|gif|webp|avif|hei[cf]|mov|mp4|webm|m4v)$/i.test(name))continue;
+    const size=Number(info?.size)||0;
+    const raw=JSON.stringify([path,size,info?.time?.mtime]);
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+    const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+    const url='/webapi/entry.cgi?'+new URLSearchParams({api:'SYNO.FileStation.Download',version:'2',method:'download',mode:'"open"',path:JSON.stringify([path])});
+    rows.push({name,path,id,size,url,station:true,mark:saved.marks[id],video:/\.(mov|mp4|webm|m4v)$/i.test(name)})
+   }
+   offset+=files.length;
+   if(!files.length||offset>=body.data.total)break;
+  }
+ }
+ load(rows,false,true);
+ if(rows.length)$('hint').textContent='File Station · '+rows.length+' items · No deletion'+(skipped?' · '+skipped+' skipped':'');
+}
+function samples(){
+ return ['Amber ridge','Blue hour','Pine valley','Rose dusk','Glacier bay'].map((name,i)=>{
+ let [a,b]=[['#763958','#ffbd78'],['#243769','#91d9e3'],['#226266','#ffe6ac'],['#8c4277','#ffaf9d'],['#4976ac','#d4eff5']][i];
+ let svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 900"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="'+a+'"/><stop offset=".65" stop-color="'+b+'"/></linearGradient></defs><rect width="800" height="900" fill="url(#g)"/><circle cx="'+(560-i*86)+'" cy="'+(280+30*i)+'" r="92" fill="#fff8da"/>';
+ for(let j=0;j<6;j++){
+ let path='M0 900';
+ for(let x=0;x<=800;x+=10)path+=' L'+x+' '+Math.round(390+j*84+90*Math.sin(x/158+i+j)+34*Math.cos(x/76+j)+8*Math.sin(x*1.2+i));
+ svg+='<path d="'+path+' L800 900Z" fill="#071829" opacity="'+(.2+j*.125)+'"/>'}
+ return {name,id:'sample'+i,url:'data:image/svg+xml,'+encodeURIComponent(svg+'</svg>')}
+ })
+}
+function url(x){if(x.url)return x.url;let u=URL.createObjectURL(x.file);urls.push(u);return u}
+function reset(){historyStack=[];queue=items.filter(x=>!marks[x.id]&&(!$('filter').selectedIndex||$('filter').selectedIndex===(x.video?2:1)));render()}
+function render(){
+ $('stage').querySelector('img,video')?.remove();urls.forEach(u=>URL.revokeObjectURL(u));urls=[];
+ let x=queue[0],n=items.filter(t=>marks[t.id]).length;
+ $('bar').max=items.length||1;$('bar').value=n;
+ $('count').textContent=(demoMode?'Sample · ':'')+n+' / '+items.length+' reviewed';
+ $('trash').textContent='Queue · '+items.filter(t=>marks[t.id]?.due).length;
+ $('undo').disabled=!historyStack.length;$('skip').disabled=queue.length<2;
+ $('name').textContent=x?.name||'Review complete';$('size').textContent=(x?.file||x?.path)?((x.file?.size??x.size)/1048576).toFixed(1)+' MB':'';
+ $('empty').textContent=x?'Loading…':'Nothing left in this view';
+ function enable(v){ready=v;for(let id of ['reject','keep','zoom'])$(id).disabled=!v}
+ enable(false);if(!x)return;
+ let m=document.createElement(x.video?'video':'img');
+ if(x.video){m.controls=m.muted=m.autoplay=m.playsInline=true}
+ m[x.video?'onloadeddata':'onload']=()=>{if(m.isConnected){enable(true);$('empty').textContent=''}};
+ m.onerror=()=>{if(m.isConnected){enable(false);$('empty').textContent='Preview unavailable · Skip this item';m.remove()}};
+ $('stage').prepend(m);preview(m,x)
+}
+async function save(x,mark,done){
+ if(saving)return;
+ if(!x.path){done();return}
+ saving=true;
+ $('hint').textContent='Saving review…';
+ try{
+  const response=await requestDSM(x.station?'library.cgi?action=marks':'library.cgi',{method:'POST',headers:{'X-PhotoSweep':'1','Content-Type':'application/json'},body:JSON.stringify({path:x.station?undefined:x.path,id:x.id,mark})});
+  if(response.status!==204)throw Error();
+  done();
+  $('hint').textContent='Saved on DSM · Automatic deletion disabled';
+ }catch{
+  $('hint').textContent='Save failed · Reopen DSM Photos to refresh';
+ }finally{saving=false}
+}
+function act(kind){
+ if(!queue.length||kind!=='skip'&&!ready)return;
+ if(saving)return;
+ const x=queue[0],mark=kind==='keep'?{keep:true}:{due:Date.now()+30*day};
+ function commit(){
+  queue.shift();historyStack.push({kind,x});
+  if(kind==='skip')queue.push(x);else marks[x.id]=mark;
+  render()
+ }
+ if(kind==='skip')commit();else save(x,mark,commit)
+}
+for(let id of ['keep','reject','skip'])$(id).onclick=()=>act(id);
+$('undo').onclick=()=>{
+ if(saving||!historyStack.length)return;
+ const {kind,x}=historyStack[historyStack.length-1];
+ function commit(){
+  historyStack.pop();if(kind==='skip')queue.pop();else delete marks[x.id];queue.unshift(x);render()
+ }
+ if(kind==='skip')commit();else save(x,null,commit)
+};
+$('mix').onclick=()=>{historyStack=[];for(let i=queue.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[queue[i],queue[j]]=[queue[j],queue[i]]}render()};
+$('filter').onchange=reset;
+$('zoom').onclick=()=>{let m=$('stage').firstElementChild;if(document.fullscreenElement)document.exitFullscreen();else if(m.requestFullscreen)m.requestFullscreen();else m.webkitEnterFullscreen?.()};
+let start;
+$('stage').onpointerdown=e=>{if(e.target.tagName==='VIDEO'&&e.clientY>$('stage').getBoundingClientRect().bottom-65)return;if(!e.isPrimary){start=null;return}start=e;$('stage').setPointerCapture(e.pointerId)};
+$('stage').onpointermove=e=>{if(!start||!ready)return;let d=e.clientX-start.clientX;$('stamp').textContent=Math.abs(d)>35?d>0?'KEEP':'REJECT':'';$('stamp').style.color=d>0?'#7ce4c7':'#ff9da7'};
+$('stage').onpointercancel=()=>{start=null;$('stamp').textContent=''};
+$('stage').onpointerup=e=>{if(!start)return;let dx=e.clientX-start.clientX,dy=e.clientY-start.clientY;$('stage').onpointercancel();if(Math.abs(dx)>Math.max(75,Math.abs(dy)*1.4))act(dx>0?'keep':'reject')};
+document.onkeydown=e=>{if($('panel').open||e.target.matches('select,video')||e.repeat)return;let id={ArrowLeft:'reject',ArrowRight:'keep',ArrowUp:'skip',ArrowDown:'undo',f:'zoom'}[e.key];if(id){e.preventDefault();$(id).click()}};
+function panel(trash){
+ if(saving)return;
+ $('heading').textContent=trash?'Pending review':'Library';
+ $('source').style.display=trash?'none':'flex';$('list').replaceChildren();
+ let pending=items.filter(x=>marks[x.id]?.due);
+ $('summary').textContent=trash?'Simulated 30-day schedule. Files stay untouched. Restore returns an item to review.':installed&&!nasMode?'Review photos and videos in your DSM home folder. Originals stay untouched.':nasMode?'DSM decisions persist across sessions. Skips return on reload. '+items.filter(x=>marks[x.id]?.keep).length+' kept.':'Files stay on this device. Choosing a new set or reloading clears this session. '+items.filter(x=>marks[x.id]?.keep).length+' kept.';
+ if(trash)for(let x of pending){
+ let row=document.createElement('div'),title=document.createElement('span'),btn=document.createElement('button'),m=document.createElement(x.video?'video':'img');
+ row.className='row';m.loading='lazy';m.preload='none';preview(m,x);title.textContent=x.name+' · '+new Date(marks[x.id].due).toLocaleDateString();btn.textContent='Restore';btn.onclick=()=>save(x,null,()=>{delete marks[x.id];$('panel').close();reset()});row.append(m,title,btn);$('list').append(row)}
+ $('panel').showModal()
+}
+$('library').onclick=()=>panel(false);$('trash').onclick=()=>panel(true);$('closePanel').onclick=()=>$('panel').close();
+function load(set,demo,nas=false){if(!set.length){$('summary').textContent='No supported media found';return}nasMode=nas;demoMode=demo;items=set;marks={};for(const x of set)if(x.mark)marks[x.id]=x.mark;$('hint').textContent=nas?'DSM · Decisions saved · No deletion':'0.2.6 · Read-only preview · Nothing will be deleted';$('filter').selectedIndex=0;$('panel').close();reset()}
+for(let id of ['files','folder'])$(id).onchange=e=>{
+ let set=Array.from(e.target.files).filter(f=>!/(@eaDir|#recycle|\.DS_Store)/i.test(f.webkitRelativePath)&&/\.(jpe?g|png|gif|webp|avif|hei[cf]|mov|mp4|webm|m4v)$/i.test(f.name)).map((file,id)=>({file,id,name:file.name,video:/\.(mov|mp4|webm|m4v)$/i.test(file.name)}));e.target.value='';load(set,false)};
+document.addEventListener?.('click',e=>{if(saving){e.preventDefault();e.stopImmediatePropagation()}},true);
+document.addEventListener?.('keydown',e=>{if(saving){e.preventDefault();e.stopImmediatePropagation()}},true);
+const installed=!!globalThis.location?.pathname.endsWith('/webman/3rdparty/PhotoSweep/index.html');
+$('nas').hidden=!installed;
+if(installed){
+ $('source').replaceChildren($('nas'));
+ $('nas').textContent='Open DSM Photos';
+}
+$('nas').onclick=async()=>{
+ if(saving)return;
+ saving=true;
+ $('summary').textContent='Scanning your Photos folder…';
+ try{
+  await refreshSession();
+  const res=await requestDSM('library.cgi?action=list',{headers:{'X-PhotoSweep':'1'},cache:'no-store'});
+  const rows=await res.json().catch(()=>null);
+  if(!res.ok||!Array.isArray(rows)){
+   const messages={
+    PACKAGE_ACCESS:'The gateway cannot access the package state directory.',
+    PACKAGE:'Package status marker unavailable. Check that PhotoSweep is running.',
+    COOKIE_MISSING:'No DSM cookies reached the gateway.',
+    AUTH_HELPER:'DSM authentication helper could not start.',
+    AUTH_TIMEOUT:'DSM authentication helper timed out.',
+    AUTH_EXIT:'DSM authentication helper exited with an error.',
+    TOKEN_ABSENT:'No token reached the DSM helper and cookie authentication failed.',
+    AUTH_REJECTED:'DSM returned no valid account with the token present.',
+    HOME_MAP:'Cannot resolve your DSM home. Check that User Home is enabled.',
+    HOME_ACCESS:'PhotoSweep could not reach your home directory.',
+    HOME_OWNER:'The mapped home belongs to a different non-root account. Access stopped.',
+    ACCOUNT_ROOT:'PhotoSweep cannot review media as the root account.',
+    PHOTOS_BOUNDARY:'Photos has a different owner or filesystem. Access stopped.',
+    PHOTOS_MISSING:'Your DSM home has no Photos folder on this NAS.',
+    PHOTOS_ACCESS:'Unable to open Photos. Check package traversal and read permissions.',
+    SCAN:'Unable to list your Photos folder.',
+    DATABASE:'PhotoSweep cannot open its review database.',
+    REQUEST:'DSM request validation failed.'
+   };
+   const code=rows?.photosweep;
+   if(['HOME_OWNER','HOME_ACCESS','PHOTOS_BOUNDARY','PHOTOS_ACCESS'].includes(code)){
+    try{await stationLibrary()}catch(error){
+     $('summary').textContent='0.2.6 · '+code+' · '+(error.message.startsWith('File Station List')||error.message.startsWith('Review database')?error.message:'File Station unavailable. Check HTTPS and File Station access.')
+    }
+    return
+   }
+   let detail;
+   if(Object.prototype.hasOwnProperty.call(messages,code)){
+    detail=code+' · '+messages[code]
+   }else{
+    const probe=await fetch('library.cgi?probe=1',{cache:'no-store'});
+    const body=await probe.json().catch(()=>null);
+    const reached=probe.ok&&body?.gateway==='0.2.6';
+    detail='List HTTP '+res.status+' · '+(reached?'CGI reachable. Library response missing.':'No CGI confirmation · probe HTTP '+probe.status);
+   }
+   $('summary').textContent='PhotoSweep 0.2.6 · '+detail;
+   return
+  }
+  for(const x of rows)x.url='library.cgi?'+new URLSearchParams({path:x.path,id:x.id});
+  load(rows,false,true)
+ }catch{
+  $('summary').textContent='Cannot read Photos. Check DSM session, Python 3 and package permissions.'
+ }finally{saving=false}
+};
+if(!installed)$('demo').onclick=()=>load(samples(),true);
+if(installed){
+ demoMode=false;render();$('name').textContent='DSM Photos';$('empty').textContent='Open your library to start';
+ panel(false)
+}else load(samples(),true);
+</script></html>

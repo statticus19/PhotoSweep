@@ -1,0 +1,970 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>PhotoSweep</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:900px;background:#0e1116;color:#f0f2f6;font:16px system-ui;padding:14px 16px}header,footer,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}header{margin-bottom:14px}b{letter-spacing:-.6px;font-size:21px}em{color:#7ce4c7;font-style:normal}button,.photosLink,label,select{background:#222831;color:inherit;font:600 14px system-ui;padding:11px 14px;border:none;border-radius:20px;cursor:pointer}button:disabled{opacity:.4}button:hover,.photosLink:hover,label:hover{filter:brightness(1.25)}small,p{color:#b1bac9;font-size:13px}main{display:flex;flex-direction:column;height:calc(100dvh - 88px);min-height:460px;gap:12px}article{flex:1;background:#07090c;position:relative;min-height:0;border-radius:22px;overflow:hidden;display:grid;place-items:center;touch-action:pan-y pinch-zoom}article img,article video{position:absolute;width:100%;height:100%;object-fit:contain}article img{pointer-events:none}#stamp{position:absolute;top:15%;font:bold 28px system-ui;transform:rotate(-8deg);background:#10141cea;border-radius:12px;padding:10px;pointer-events:none}#stamp:empty{display:none}nav{justify-content:center;gap:3vw}nav button{font-size:16px;padding:16px 20px;border-radius:30px}#keep{background:#7ce4c7;color:#102e25}#reject{background:#49252e;color:#ff9da7}#name,.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}progress{width:100%;height:5px;accent-color:#7ce4c7}footer{justify-content:center;flex-wrap:wrap}dialog{background:#171b23;color:inherit;width:min(94%,520px);border:none;border-radius:20px;padding:22px}dialog::backdrop{background:#050608c9}.row{padding:10px 0;border-bottom:1px solid #333a45}.row img,.row video{width:54px;height:54px;object-fit:cover;border-radius:8px}.row span{flex:1}#hint{text-align:center}h2{font-size:20px}#source{display:flex;gap:8px;flex-wrap:wrap}@media(max-width:430px){nav button,button,.photosLink,select{padding:12px 10px;font-size:14px}b{font-size:18px}footer{gap:4px}}
+body{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:env(safe-area-inset-bottom)}
+main{height:calc(100dvh - 84px - env(safe-area-inset-bottom) - env(safe-area-inset-top));gap:7px}
+article{touch-action:auto;user-select:none;-webkit-user-select:none}
+#stamp{z-index:3}#empty{text-align:center;padding:24px;color:#bcc5ce}
+button,.photosLink,select{min-height:44px}dialog{max-height:85dvh;overflow-wrap:anywhere}
+dialog button{margin:3px 0}dialog .row{flex-wrap:wrap}dialog .row button:first-child{flex:1;text-align:left;min-width:80px}
+#size{white-space:nowrap}.on{color:#7ce4c7}.off{color:#ff9da7}
+body.full article{position:fixed;inset:0;z-index:5;border-radius:0;touch-action:auto}
+body.full #zoom{position:fixed;right:14px;top:max(12px,env(safe-area-inset-top));z-index:6}
+#hint{min-height:18px}#note{color:#ffbb91}#count{font-variant-numeric:tabular-nums}
+@media(max-width:390px){body{padding-inline:8px}button,.photosLink,select,nav button{padding:9px;font-size:13px}header{margin-bottom:4px}b{font-size:16px}}
+#login:not([hidden]){position:fixed;inset:0;display:flex;flex-direction:column;z-index:10;background:#0e1116;padding-top:env(safe-area-inset-top)}
+#login iframe{width:100%;flex:1;border:0;background:white}
+#login a{color:#7ce4c7;padding:12px}#login div{padding:8px;text-align:center;font-size:14px}
+#login p{margin:4px}
+.play{position:absolute;z-index:2;color:#102e25;background:#7ce4c7}article video{touch-action:manipulation}#queueView .row div{flex:1;min-width:100px}#queueView input{width:24px;height:24px}#queueView .off{background:#49252e}#infoView input{width:100%;border:1px solid #424958;border-radius:10px;padding:12px;color:inherit;background:#101419;font:16px system-ui}
+#infoView .row{align-items:baseline}#infoView small{flex:none}#infoView .row div{min-width:0;text-align:right}#infoView .photosLink{display:inline-flex;align-items:center;justify-content:center;text-align:center;text-decoration:none}#infoView button,#infoView .photosLink{width:100%;margin:10px 0}#infoView p:empty{display:none}
+#infoView iframe{display:block;width:100%;height:250px;border:0;border-radius:14px;margin:14px 0 8px;background:#101419}
+@media(max-width:365px){footer button{padding-inline:6px}}
+</style>
+<meta name=theme-color content="#0e1116"><meta name=apple-mobile-web-app-capable content=yes>
+<link rel=icon href="images/blackbird.png"><link rel=apple-touch-icon href="images/app_256.png">
+<section hidden id=login>
+<div><b>PhotoSweep</b><p id=loginText>Sign in to DSM to open your library.</p>
+<a href="/" target="_blank" rel="noopener noreferrer">Open DSM in a new tab</a>
+<button id=retry>Continue</button></div>
+</section>
+<header><b><img width=31 height=31 style="vertical-align:middle" src="images/blackbird.png" alt=""> PhotoSweep</b><button id=library>Library</button><button id=trash>Queue · 0</button></header>
+<main><div class=row><small id=count></small><select aria-label="Media type" id=filter><option>All media</option><option>Photos</option><option>Videos</option></select></div><progress id=bar></progress>
+<article id=stage><div id=empty></div></article>
+<div class=row><strong id=name></strong><small id=size></small></div>
+<nav><button id=reject>× Reject</button><button id=skip>Skip</button><button id=keep>✓ Keep</button></nav>
+<footer><button id=undo>↶ Undo</button><button id=mix>Shuffle</button><button id=info>Info</button><button id=zoom>Expand</button></footer><small id=hint>0.5.10 · Photo review · Auto-delete after 30 days</small></main>
+<dialog id=panel><button style="float:right" id=closePanel>Done</button><h2 id=heading>Library</h2>
+<p id=note></p>
+<section id=libraryView>
+<div class=row>Review<select id=scope aria-label="Review folder"></select></div>
+<div class=row>Order / filter<select id=mode aria-label="Order or filter"><option value=random>Random memories</option><option value=path>Folder order</option><option value=large>10 MB+ · largest first</option><option value=screens>Screenshot paths</option><option value=duplicates>Same size · candidates</option></select></div>
+<div class=row>Session<select id=limit aria-label="Session size"><option>25</option><option selected>50</option><option>100</option><option value=0>Unlimited</option></select></div>
+<p>Same size is only a clue. Files may have different contents.</p>
+<button id=begin class=on>Start session</button> <button id=refresh>Rescan</button>
+<h3>Folders in my home</h3><p>Include a folder and its subfolders, or exclude a branch. Removing a rule keeps saved decisions.</p>
+<div id=chosen></div><p id=locationText></p><div id=dirs></div>
+<button id=apply class=on>Save folders</button>
+<p>Use the review buttons to keep, reject, skip or undo. Expand for the original. Reject starts a 30-day wait. Automatic deletion can be permanent and may sync to other devices. Restore in Queue to cancel.</p>
+</section><section id=infoView hidden></section><section id=queueView hidden></section></dialog>
+<script>
+const $=id=>document.getElementById(id), day=86400000;
+let dsmToken='';
+async function refreshSession(){
+ dsmToken='';
+ try{
+  const response=await fetch('/webman/login.cgi',{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store'});
+  if(!response.ok)return;
+  const login=await response.json();
+  const value=login?.SynoToken??login?.data?.SynoToken;
+  if(typeof value==='string'&&/^[!-~]{1,512}$/.test(value))dsmToken=value;
+ }catch{} // DSM configurations that authenticate by cookie can still proceed.
+}
+function requestDSM(path,options={}){
+ const headers={...options.headers};
+ if(dsmToken)headers['X-SYNO-TOKEN']=dsmToken;
+ return fetch(path,{...options,headers,credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store'})
+}
+let rules={},draft={},prefs={},deck=[],historyStack=[],counts=[0,0,0,0],status='waiting',skipped=0
+let revision=0
+let epoch=0,timer,busy=false,done=0,station=null,started=0,currentDir='',totals={},scope='',mode='random',limit=50,type=''
+const cache=new Map(),stage=$('stage'),panel=$('panel')
+const bytes=n=>n>1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576).toFixed(1)+' MB'
+function warn(e){(panel.open?$('note'):$('hint')).textContent='0.5.10 · '+e.message}
+async function api(action,data){
+ const res=await requestDSM('library.cgi?'+(action==='marks'?'action=':'v3=')+action,{
+ headers:{'X-PhotoSweep':'1','Content-Type':'application/json'},...(data?{method:'POST',body:JSON.stringify(data)}:{})})
+ if(res.status===204)return {}
+ const obj=await res.json().catch(()=>null)
+ if(action==='start'&&([401,403].includes(res.status)||['COOKIE_MISSING','AUTH_EXIT','AUTH_REJECTED','TOKEN_ABSENT','SESSION'].includes(obj?.photosweep)||(!obj&&res.headers?.get('content-type')?.includes('text/html'))))throw Error('SIGN_IN')
+ if(!res.ok||!obj||obj.photosweep)throw Error(obj?.photosweep||'DSM HTTP '+res.status+' · Open from DSM after signing in')
+ return obj
+}
+function selected(r,p){
+ while(p){if(Object.hasOwn(r,p))return r[p];p=p.split('/').slice(0,-1).join('/')}
+ return false
+}
+async function listing(dir,offset){
+ const params=new URLSearchParams({api:'SYNO.FileStation.List',version:2,method:'list',folder_path:JSON.stringify(dir),additional:'["size","time","mount_point_type"]',limit:500,offset})
+ const res=await requestDSM('/webapi/entry.cgi?'+params)
+ const body=await res.json().catch(()=>null)
+ if(!body?.success)throw Error('File Station · '+(body?.error?.code||res.status))
+ return body.data
+}
+const safe=(e,d)=>e.name&&!/^[.@#]/.test(e.name)&&!e.name.includes('/')&&e.path===d+'/'+e.name&&!e.islink&&(!e.additional?.mount_point_type||e.additional.mount_point_type==='none')
+function shuffleRows(rows){
+ for(let i=rows.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1))
+  ;[rows[i],rows[j]]=[rows[j],rows[i]]
+ }
+ return rows
+}
+async function fallback(token){
+ const saved=await api('marks')
+ if(token!==epoch)return
+ const folders=Object.keys(rules).filter(p=>rules[p]&&!selected(rules,p.split('/').slice(0,-1).join('/'))).map(p=>'/home/'+p)
+ const rows=station=[]
+ status='scanning';skipped=0;render()
+ while(folders.length){
+  const i=Math.floor(Math.random()*folders.length)
+  const dir=folders[i];folders[i]=folders.at(-1);folders.pop()
+  let first
+  try{first=await listing(dir,0)}catch(e){skipped++;if(!rows.length&&!folders.length)throw e;continue}
+  const step=first.files.length||500
+  const offsets=shuffleRows(Array.from({length:Math.max(1,Math.ceil((first.total||0)/step))},(_,i)=>i*step))
+  for(const offset of offsets){
+   if(token!==epoch)return
+   let data
+   try{data=offset===0?first:await listing(dir,offset)}catch(e){skipped++;continue}
+   const files=shuffleRows(data.files)
+   for(const entry of files){
+    if(!safe(entry,dir))continue
+    const {name,path,isdir,additional:info}=entry
+    if(isdir){if(path.split('/').length<66&&rules[path.slice(6)]!==false)folders.push(path);continue}
+    if(!/\.(jpe?g|png|gif|webp|avif|hei[cf]|mov|mp4|webm|m4v)$/i.test(name))continue;
+    const size=Number(info?.size)||0;
+    const raw=JSON.stringify([path,size,info?.time?.mtime]);
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw));
+    const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+    const url='/webapi/entry.cgi?'+new URLSearchParams({api:'SYNO.FileStation.Download',version:'2',method:'download',mode:'"open"',path:JSON.stringify([path])});
+    rows.push({name,path:path.slice(6),id,size,url,modified:info?.time?.mtime,station:true,mark:saved.marks[id],video:/\.(mov|mp4|webm|m4v)$/i.test(name)})
+    if(rows.length===12&&token===epoch&&!deck.length)load()
+   }
+
+  }
+ }
+ if(token===epoch){status='ready';load()}
+}
+function localPage(trash,offset){
+ let rows=station.slice()
+ if(!trash){
+  const sizes=new Map()
+  if(mode==='duplicates')for(const x of rows)sizes.set(x.size,(sizes.get(x.size)||0)+1)
+  rows=rows.filter(x=>(!scope||x.path.startsWith(scope+'/'))&&(!type||x.video===(type==='video'))&&
+   (mode!=='screens'||/screenshot/i.test(x.path))&&(mode!=='large'||x.size>=10485760)&&(mode!=='duplicates'||sizes.get(x.size)>1))
+ }
+ const q=rows.filter(x=>x.mark?.due),c=[rows.length,rows.filter(x=>x.mark).length,q.length,q.reduce((n,x)=>n+x.size,0)]
+ rows=trash?q:rows.filter(x=>!x.mark)
+ if(!trash&&mode==='random')shuffleRows(rows)
+ rows.sort((a,b)=>trash?a.mark.due-b.mark.due:(a.later||0)-(b.later||0)||(mode==='path'?a.path.localeCompare(b.path):['large','duplicates'].includes(mode)?b.size-a.size:0))
+ return {counts:c,rows:rows.slice(offset,offset+50),status,skipped}
+}
+function page(trash=false,offset=0){
+ return station?localPage(trash,offset):api('page',trash?{trash,offset}:{scope,mode,type})
+}
+async function load(){
+ const requested=revision
+ clearTimeout(timer)
+ const token=epoch
+ if(busy){timer=setTimeout(load,500);return}
+ try{
+  let p
+  try{p=await page()}catch(e){if(!station&&e.message==='HOME_ACCESS')return await fallback(token);throw e}
+  if(token!==epoch||busy||requested!==revision){if(token===epoch&&!busy)timer=setTimeout(load,150);return}
+  if(!station&&(p.status==='unavailable'||(p.status==='waiting'&&Date.now()-started>9000)||(p.status==='ready'&&p.skipped&&p.empty)))return await fallback(token)
+  counts=p.counts;status=p.status;skipped=p.skipped
+  if(!deck.length)deck=p.rows
+  else if(deck.length<12)deck.push(...p.rows.filter(x=>!deck.some(y=>y.id===x.id)))
+  render()
+  if(status!=='ready')timer=setTimeout(load,deck.length?5500:1200)
+  else if(typeof window.setInterval==='function')automaticCleanup()
+ }catch(e){if(token===epoch){$('empty').textContent='Library unavailable';warn(e)}}
+}
+const original=x=>x.url||'library.cgi?'+new URLSearchParams({path:x.path,id:x.id})
+async function imageURL(x,full){
+ const paths=[original(x)]
+ if(!full&&(x.size>700000||/\.hei[cf]$/i.test(x.name)))paths.unshift('/webapi/entry.cgi?'+new URLSearchParams({api:'SYNO.FileStation.Thumb',version:2,method:'get',path:JSON.stringify('/home/'+x.path),size:'"large"'}))
+ for(const path of paths){
+  try{
+   const r=await requestDSM(path)
+   if(!r.ok)continue
+   const b=await r.blob()
+   if(path===original(x)&&!x.details&&typeof b.slice==='function'&&b.type.startsWith('image/')){
+    const modified=x.modified||Number(r.headers?.get('X-PhotoSweep-Modified'))
+    b.slice(0,1048576).arrayBuffer().then(data=>{x.details={modified,fields:inspectPhoto(data)}}).catch(()=>{})
+   }
+   if(!b.size||(!b.type.startsWith('image/')&&!(x.station&&path===x.url&&b.type==='application/octet-stream')))continue
+   const url=URL.createObjectURL(b),img=new Image()
+   img.src=url
+   try{await img.decode();return url}catch{URL.revokeObjectURL(url)}
+  }catch{}
+ }
+ return ''
+}
+function prefetch(x,full=false){
+ const key=x.id+(full?'!':'')
+ if(!cache.has(key))cache.set(key,imageURL(x,full))
+ return cache.get(key)
+}
+function trim(keys){
+ for(const [k,v] of cache)if(!keys.includes(k)){cache.delete(k);v.then(u=>u&&URL.revokeObjectURL(u))}
+}
+const finished=()=>limit&&done>=limit
+function render(){
+ const full=document.body.classList.contains('full'),x=finished()?null:deck[0]
+ $('count').textContent=done+(limit?' / '+limit:'')+' this session · '+Math.max(0,counts[0]-counts[1])+' left'
+ $('bar').max=limit||counts[0]||1;$('bar').value=limit?done:counts[1]
+ $('trash').textContent='Queue'+(!scope&&!type&&mode==='random'?' · '+counts[2]:'')
+ $('hint').textContent='0.5.10 · '+(station?'File Station · ':'')+(status==='ready'?counts[0]+' items':'Indexing… '+counts[0])+(skipped?' · '+skipped+' skipped':'')+' · Auto-delete after 30 days'
+ showCaption(x);$('size').textContent=x?bytes(x.size):''
+ for(const k of ['keep','reject','skip','zoom','info'])$(k).disabled=!x
+ $('undo').disabled=!historyStack.length
+ const key=x?x.id+(full&&!x.video?'!':''):'empty'+status+finished()
+ if(stage.dataset.key!==key){
+  stage.dataset.key=key
+  const previous=stage.querySelector('img,video')
+  if(previous?.tagName==='VIDEO'){
+   previous.onerror=null;previous.pause();previous.removeAttribute('src');previous.load()
+  }
+  previous?.remove();stage.querySelector('.play')?.remove()
+  $('empty').textContent=x?'Loading…':finished()?'Session complete · Start another in Library':status==='ready'?(counts[0]?'Review complete':'No matching media · Check Library'):'Finding media…'
+  if(x){
+   const m=document.createElement(x.video?'video':'img')
+   stage.append(m)
+   m.onerror=()=>{if(m.isConnected){m.remove();$('empty').textContent='Preview unavailable · Try Expand or Skip'}}
+   if(x.video){
+    m.controls=m.playsInline=m.autoplay=m.muted=m.defaultMuted=true
+    m.setAttribute('playsinline','');m.setAttribute('muted','');m.preload='metadata'
+    const play=button(stage,'▶ Play video',async()=>{
+     try{await m.play()}catch{if(m.isConnected)play.textContent='Tap to retry playback'}
+    },'play')
+    play.hidden=true
+    m.onplaying=()=>{play.hidden=true;$('empty').textContent=''}
+    m.onloadedmetadata=()=>{if(m.isConnected){$('empty').textContent='';play.hidden=!m.paused}}
+    const failed=()=>{
+     if(!m.isConnected)return
+     play.remove();m.remove()
+     $('empty').textContent='Video unavailable · Try another browser or Skip'
+    }
+    m.onerror=async()=>{
+     if(!m.isConnected)return
+     m.onerror=failed
+     if(x.size>100*1048576)return failed()
+     try{
+      const r=await requestDSM(original(x))
+      if(!r.ok)throw Error()
+      const b=await r.blob()
+      if(!m.isConnected)return
+      if(!b.size||b.size!==x.size||/json|text/.test(b.type))throw Error()
+      const mime=/[.]mov$/i.test(x.name)?'video/quicktime':/[.]webm$/i.test(x.name)?'video/webm':'video/mp4'
+      const url=URL.createObjectURL(b.slice(0,b.size,mime))
+      cache.set(x.id,Promise.resolve(url));m.src=url;m.load()
+      m.play().catch(()=>{play.hidden=false})
+     }catch{failed()}
+    }
+    m.src=original(x);m.load()
+    m.play().catch(()=>{if(m.isConnected)play.hidden=false})
+   }else prefetch(x,full).then(u=>{if(m.isConnected){if(!u)return m.onerror();m.src=u;$('empty').textContent=''}})
+  }
+ }else if(!x&&!finished()&&status==='ready')$('empty').textContent=counts[0]?'Review complete':'No matching media · Check Library'
+ const next=x?deck.slice(0,6):[]
+ trim([...next.map(y=>y.id),key])
+ for(const y of next.slice(1))if(!y.video)prefetch(y)
+}
+async function save(x,mark,skip=false){
+ revision++
+ if(mark?.due){x.mark=await queueRequest('schedule',x);x.later=0}
+ else if(!mark&&!skip&&x.mark?.ticket){await queueRequest('cancel',x);x.mark=null}
+ else if(x.station){if(!skip)await api('marks',{id:x.id,mark});x.mark=mark;x.later=skip?Date.now():0}
+ else await api('review',{id:x.id,mark,skip})
+ revision++
+}
+async function act(a){
+ if(busy||panel.open||document.body.classList.contains('full'))return
+ busy=true
+ try{
+  if(a==='undo'){
+   const h=historyStack.at(-1);if(!h)return
+   await save(h.x,null);historyStack.pop();deck=[h.x,...deck.filter(y=>y.id!==h.x.id)]
+   done--;if(h.a!=='skip')counts[1]--;if(h.a==='reject')counts[2]--
+  }else{
+   const x=deck[0];if(!x||finished())return
+   await save(x,a==='keep'?{keep:true}:a==='reject'?{due:Date.now()+30*day}:null,a==='skip')
+   historyStack.push({x,a});deck.shift();done++;if(a!=='skip')counts[1]++;if(a==='reject')counts[2]++
+  }
+  render()
+  if(deck.length<8&&!finished()||status!=='ready')timer=setTimeout(load,120)
+ }catch(e){warn(e)}finally{busy=false}
+}
+for(const a of ['keep','reject','skip','undo'])$(a).onclick=()=>act(a)
+$('zoom').onclick=()=>{$('zoom').textContent=document.body.classList.toggle('full')?'Close':'Expand';render()}
+document.onkeydown=e=>{
+ if(panel.open||e.target.tagName==='SELECT')return
+ if(e.key==='Escape'&&document.body.classList.contains('full'))$('zoom').click()
+}
+function button(parent,text,fn,cls=''){
+ const b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=()=>Promise.resolve(fn()).catch(warn);parent.append(b);return b
+}
+function row(parent){const r=document.createElement('div');r.className='row';parent.append(r);return r}
+function options(){
+ $('scope').replaceChildren(new Option('All folders',''))
+ for(const p of new Set([...Object.keys(rules).filter(p=>rules[p]),scope].filter(Boolean)))$('scope').add(new Option(p,p))
+ $('scope').value=scope;$('mode').value=mode;$('limit').value=limit
+}
+function chosen(){
+ $('chosen').replaceChildren()
+ for(const [p,on] of Object.entries(draft)){
+  const r=row($('chosen')),t=totals[p]
+  button(r,(on?'✓ ':'− ')+p+(t?' · '+t[0]+' photos · '+t[1]+' videos · '+bytes(t[2]):''),()=>browse(p),on?'on':'off')
+  button(r,'Remove',()=>{delete draft[p];chosen();browse(currentDir)})
+ }
+}
+async function browse(p){
+ currentDir=p;$('dirs').replaceChildren();$('locationText').textContent='home/'+p
+ const box=$('dirs')
+ if(p)button(box,'↑ Up',()=>browse(p.split('/').slice(0,-1).join('/')))
+ if(p&&selected(rules,p))button(box,'Review here',()=>{if(!Array.from($('scope').options).some(o=>o.value===p))$('scope').add(new Option(p,p));$('scope').value=p;return start()})
+ let names=[]
+ try{
+  try{names=(await api('folders&dir='+encodeURIComponent(p))).names}
+  catch{
+   const dir='/home'+(p?'/'+p:'')
+   for(let i=0;;){
+    const data=await listing(dir,i)
+    names.push(...data.files.filter(e=>e.isdir&&safe(e,dir)).map(e=>e.name))
+    i+=data.files.length;if(!data.files.length||i>=data.total)break
+   }
+  }
+  if(currentDir!==p)return
+  for(const n of names){
+   const path=p?p+'/'+n:n,r=row(box),on=selected(draft,path)
+   button(r,n+' ›',()=>browse(path))
+   button(r,on?'Exclude':'Include',()=>{draft[path]=!on;chosen();return browse(p)},on?'off':'on')
+  }
+ }catch(e){warn(e)}
+}
+// Read bounded metadata from the original, never from a scaled thumbnail.
+function inspectPhoto(buffer){
+ const d=new DataView(buffer),n=d.byteLength,fields={},tags=new Map()
+ let width,height
+ if(n<12)return fields
+ if(d.getUint32(0)===0x89504e47&&n>=24){width=d.getUint32(16);height=d.getUint32(20)}
+ if(d.getUint16(0)===0xffd8){
+  for(let i=2;i+9<n&&d.getUint8(i)===255;){
+   const code=d.getUint8(i+1),size=d.getUint16(i+2)
+   if(size<2||code===218)break
+   if([192,193,194,195,197,198,199,201,202,203,205,206,207].includes(code)){
+    height=d.getUint16(i+5);width=d.getUint16(i+7);break
+   }
+   i+=size+2
+  }
+ }
+ for(let b=0,tries=0;b+8<n&&tries<6;b++){
+  const magic=d.getUint32(b)
+  if(magic!==0x49492a00&&magic!==0x4d4d002a)continue
+  tries++
+  const le=magic===0x49492a00,u16=i=>d.getUint16(i,le),u32=i=>d.getUint32(i,le)
+  function read(offset,target=tags){
+   const p=b+offset
+   if(offset<8||p+2>n)return
+   const count=u16(p)
+   if(count>512||p+2+12*count>n)return
+   for(let i=p+2;i<p+2+count*12;i+=12){
+    const key=u16(i),type=u16(i+2),len=u32(i+4)
+    if(type===2&&len>0&&len<=256){
+     const at=len<=4?i+8:b+u32(i+8)
+     if(at+len<=n)target.set(key,String.fromCharCode(...new Uint8Array(buffer,at,len)).split('\0')[0].trim())
+    }else if(type===5&&len===3&&target!==tags){
+     const at=b+u32(i+8)
+     if(at+24<=n)target.set(key,[at,at+8,at+16].map(j=>u32(j)/u32(j+4)))
+    }else if(len===1){
+     if(type===1)target.set(key,d.getUint8(i+8))
+     const pos=b+u32(i+8)
+     if(type===3)target.set(key,u16(i+8))
+     if(type===4)target.set(key,u32(i+8))
+     if(type===5&&pos+8<=n&&u32(pos+4))target.set(key,u32(pos)/u32(pos+4))
+    }
+   }
+  }
+  read(u32(b+4))
+  if(Number.isInteger(tags.get(34665)))read(tags.get(34665))
+  if(Number.isInteger(tags.get(34853))){
+   const gps=new Map()
+   read(tags.get(34853),gps)
+   function coordinate(k,positive,negative,max){
+    const ref=gps.get(k),parts=gps.get(k+1)
+    if(![positive,negative].includes(ref)||!Array.isArray(parts)||!parts.every(Number.isFinite))return
+    const [deg,min,sec]=parts
+    const value=deg+min/60+sec/3600
+    if(min<60&&sec<60&&value<=max)return (ref===negative?-value:value).toFixed(6)
+   }
+   const lat=coordinate(1,'N','S',90),lon=coordinate(3,'E','W',180)
+   if(lat&&lon){
+    fields.Location=lat+', '+lon
+    if(Number.isFinite(gps.get(6))&&[0,1].includes(gps.get(5)))
+     fields.Altitude=Math.round(gps.get(6)*(gps.get(5)?-1:1))+' m'
+   }
+  }
+  if(tags.size)break
+ }
+ const str=k=>typeof tags.get(k)==='string'?tags.get(k):''
+ const num=k=>Number.isFinite(tags.get(k))?tags.get(k):0
+ width=width||num(40962)||num(256);height=height||num(40963)||num(257)
+ if(width&&height){
+  if([5,6,7,8].includes(num(274)))[width,height]=[height,width]
+  fields.Dimensions=width+' × '+height+' px'
+ }
+ const when=str(36867)||str(36868)
+ if(when)fields['Date taken']=when.replace(/^(\d{4}):(\d{2}):/,'$1-$2-')+(str(36881)?' '+str(36881):'')
+ if(str(271)||str(272))fields.Camera=[str(271),str(272)].filter(Boolean).join(' ')
+ if(str(42036))fields.Lens=str(42036)
+ if(num(37386))fields['Focal length']=+num(37386).toFixed(2)+' mm'
+ if(num(33437))fields.Aperture='ƒ/'+ +num(33437).toFixed(2)
+ if(num(33434))fields.Exposure=(num(33434)<0.5?'1/'+Math.round(1/num(33434)):+num(33434).toFixed(3))+' s'
+ if(num(34855))fields.ISO=num(34855)
+ return fields
+}
+function googleMapsURL(v){return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(v.replace(' ',''))}
+function osmURL(v){
+ if(!/^-?\d+(?:\.\d+)?,\s*-?\d+(?:\.\d+)?$/.test(v))return ''
+ const [lat,lon]=v.split(',').map(Number)
+ if(Math.abs(lat)>85.051128||Math.abs(lon)>180)return ''
+ const dx=.009/Math.cos(lat*Math.PI/180)
+ const bounds=[Math.max(-180,lon-dx),Math.max(-85.051128,lat-.005),Math.min(180,lon+dx),Math.min(85.051128,lat+.005)]
+ return 'https://www.openstreetmap.org/export/embed.html?bbox='+bounds.map(n=>n.toFixed(6)).join(',')+'&layer=mapnik&marker='+lat+','+lon
+}
+function photoMap(box,v){
+ const src=osmURL(v)
+ if(src){
+  const map=document.createElement('iframe')
+  map.title='Photo location on OpenStreetMap'
+  map.loading='lazy'
+  map.referrerPolicy='no-referrer'
+  map.src=src
+  box.append(map)
+ }
+ button(box,'Open in Google Maps',()=>{
+  window.open(googleMapsURL(v),'_blank','noopener,noreferrer')
+ },'on')
+}
+let cities
+function nearestCity(points,coordinates){
+ const [lat,lon]=coordinates.split(',').map(Number)
+ let best=1,place=''
+ const scale=Math.cos(lat*Math.PI/180)
+ for(const [y,x,label] of points){
+  const dy=Math.abs(y-lat)
+  if(y>lat+1)break
+  if(dy>1)continue
+  const dx=Math.min(Math.abs(x-lon),360-Math.abs(x-lon))*scale
+  const dist=dx*dx+dy*dy
+  if(dist<best){best=dist;place=label}
+ }
+ return place||'No nearby city listed'
+}
+const placeTiles=new Map()
+function inRing(s,x,y){
+ let at=0
+ function delta(){
+  let n=0,b,shift=0
+  do{b=s.charCodeAt(at++)-63;n|=(b&31)<<shift;shift+=5}while(b>=32)
+  return n&1?-(n>>>1)-1:n>>>1
+ }
+ let px=delta(),py=delta(),inside=false
+ while(at<s.length){
+  const nx=px+delta(),ny=py+delta()
+  if((py>y)!==(ny>y)&&x<px+(nx-px)*(y-py)/(ny-py))inside=!inside
+  px=nx;py=ny
+ }
+ return inside
+}
+function cityAt(rows,x,y){
+ for(const [[left,bottom,right,top],name,rings] of rows){
+  if(x<left||x>right||y<bottom||y>top)continue
+  if(inRing(rings[0],x,y)&&!rings.slice(1).some(r=>inRing(r,x,y)))return name
+ }
+ return ''
+}
+async function censusPlace(coords,signal){
+ const [lat,lon]=coords.split(',').map(Number)
+ if(!(lat>=18&&lat<=72&&(lon<=-65||lon>=170)))return ''
+ const key=Math.floor(lon/2)+'_'+Math.floor(lat/2)
+ if(!placeTiles.has(key)){
+  const res=await fetch('places/'+key+'.json',{credentials:'same-origin',signal})
+  if(!res.ok&&res.status!==404)return ''
+  if(placeTiles.size>=6)placeTiles.delete(placeTiles.keys().next().value)
+  placeTiles.set(key,res.ok?await res.json():[])
+ }
+ return cityAt(placeTiles.get(key),lon*100000,lat*100000)
+}
+async function placeName(coords,signal){
+ try{
+  const place=await censusPlace(coords,signal)
+  if(place)return place
+ }catch(e){if(signal.aborted)throw e}
+ if(!cities){
+  const res=await fetch('cities.json',{credentials:'same-origin',signal})
+  if(!res.ok)throw Error()
+  cities=await res.json()
+ }
+ return nearestCity(cities,coords)
+}
+function downloadURL(x){
+ if(!x.station)return original(x)+'&download=1'
+ const url=new URL(x.url,location.href)
+ url.searchParams.set('mode','"download"')
+ return url.pathname+url.search
+}
+async function downloadOriginal(x){
+ const link=document.createElement('a')
+ link.download=x.name;link.rel='noopener';link.href=downloadURL(x)
+ if(x.size<=100*1048576){
+  const res=await requestDSM(original(x))
+  if(!res.ok||/text\/|json/i.test(res.headers.get('content-type')||''))throw Error('Original unavailable. Check your DSM session.')
+  const blob=await res.blob()
+  if(blob.size!==x.size)throw Error('File size changed. Rescan and retry.')
+  const u=URL.createObjectURL(blob.slice(0,blob.size,'application/octet-stream'))
+  link.href=u;setTimeout(()=>URL.revokeObjectURL(u),60000)
+ }
+ document.body.append(link);link.click();link.remove()
+}
+async function detailsFor(x,signal){
+ if(x.details)return x.details
+  let modified=x.modified,fields={}
+  if(!x.video||!x.station){
+   const res=await requestDSM(original(x),{method:x.video?'HEAD':'GET',headers:x.video?{}:{Range:'bytes=0-1048575'},signal:signal})
+   if(!res.ok)throw Error()
+   modified=modified||Number(res.headers.get('X-PhotoSweep-Modified'))
+   if(!x.video){
+    const reader=res.body.getReader(),buf=new Uint8Array(1048576)
+    let used=0
+    try{
+     while(used<buf.length){
+      const {done,value}=await reader.read()
+      if(done)break
+      const chunk=value.subarray(0,buf.length-used);buf.set(chunk,used);used+=chunk.length
+     }
+    }finally{reader.cancel().catch(()=>{})}
+    fields=inspectPhoto(buf.buffer.slice(0,used))
+   }
+  }
+  if(signal.aborted)throw Error('Canceled')
+  return x.details={modified,fields}
+}
+let captionItem,captionController,captionDelay
+function showCaption(x){
+ if(captionItem===x)return
+ captionItem=x
+ clearTimeout(captionDelay)
+ captionController?.abort()
+ const caption=$('name')
+ caption.textContent=''
+ if(!x||x.video)return
+ const controller=captionController=new AbortController()
+ captionDelay=setTimeout(async()=>{
+  try{
+   const {fields}=await detailsFor(x,controller.signal)
+   if(!fields.Location||controller.signal.aborted)return
+   const label=await placeName(fields.Location,controller.signal)
+   if(!controller.signal.aborted&&captionItem===x&&label!=='No nearby city listed')caption.textContent=label
+  }catch{}
+ },300)
+}
+function folderPath(x){return '/home/'+x.path.split('/').slice(0,-1).join('/')}
+async function timelinePath(x,signal){
+ const parts=x.path.split('/')
+ if(parts.shift()!=='Photos'||parts.pop()!==x.name||parts.some(p=>!p||p==='.'||p==='..'))throw Error('Outside Photos')
+ const valid=id=>Number.isSafeInteger(id)&&id>0
+ let parent
+ async function find(kind,params,test){
+  for(let offset=0;offset<50000;){
+   const body=new URLSearchParams({api:'SYNO.Foto.Browse.'+kind,method:'list',version:1,offset,limit:500,...params})
+   const res=await requestDSM('/webapi/entry.cgi',{method:'POST',body,signal})
+   if(!res.ok)throw Error('HTTP '+res.status)
+   const result=await res.json(),rows=result.data?.list
+   if(!result.success||!Array.isArray(rows))throw Error('Photos API '+(result.error?.code||'unavailable'))
+   const match=rows.find(test)
+   if(match&&valid(match.id))return match
+   if(rows.length<500)break
+   offset+=rows.length
+  }
+  throw Error('No exact '+kind.toLowerCase()+' match')
+ }
+ let path=''
+ for(const part of parts){
+  path+='/'+part
+  const folder=await find('Folder',parent?{id:parent}:{},f=>f.name===path&&(!parent||f.parent===parent))
+  parent=folder.id
+ }
+ if(!parent){
+  const child=await find('Folder',{},f=>valid(f.parent)&&/^\/[^/]+$/.test(f.name))
+  parent=child.parent
+ }
+ const item=await find('Item',{folder_id:parent},i=>i.folder_id===parent&&i.filename===x.name&&i.owner_user_id!==0&&
+  (i.filesize==null||!x.size||Number(i.filesize)===x.size))
+ return '/?launchApp=SYNO.Foto.AppInstance#/personal_space/timeline/item/'+item.id
+}
+function photosLink(box,x,signal){
+ if(!x.path.startsWith('Photos/'))return
+ const a=document.createElement('a')
+ a.textContent='Finding photo in Synology Photos…'
+ a.className='photosLink'
+ box.append(a)
+ timelinePath(x,signal).then(path=>{
+  if(signal.aborted)return
+  a.href=path;a.target='_blank';a.rel='noopener noreferrer'
+  a.textContent='Open Synology Photos in browser'
+ }).catch(e=>{
+  if(!signal.aborted)a.textContent='Timeline unavailable · '+e.message
+ })
+}
+function folderURL(x){
+ const path=folderPath(x)+'/'
+ return '/?launchApp=SYNO.SDS.App.FileStation3.Instance&launchParam='+encodeURIComponent('openfile='+encodeURIComponent(path))
+}
+async function driveFolder(x,signal){
+ const parts=x.path.split('/')
+ parts.pop()
+ if(!parts.length||parts.some(n=>!n||n==='.'||n==='..'))throw Error('Invalid folder')
+ const path='/mydrive/'+parts.join('/')
+ for(const version of [11,3]){
+  const body=new URLSearchParams({api:'SYNO.SynologyDrive.Files',method:'get',version,path:JSON.stringify(path)})
+  const res=await requestDSM('/webapi/entry.cgi',{method:'POST',body,signal})
+  if(!res.ok)throw Error('HTTP '+res.status)
+  const text=await res.text()
+  // Drive IDs can exceed JavaScript's safe integer range.
+  const result=JSON.parse(text.replace(/("(?:file_id|permanent_link)"\s*:\s*)(\d+)(?=\s*[,}])/g,'$1"$2"'))
+  if(!result.success){
+   if(version===11&&[103,104].includes(result.error?.code))continue
+   throw Error('Drive '+(result.error?.code||'unavailable'))
+  }
+  const d=result.data
+  if(!d||d.removed||d.type==='file'||d.isdir===false||d.name&&d.name!==parts.at(-1))throw Error('Folder mismatch')
+  const link=String(d.permanent_link||'')
+  const existing=link.match(/\/(drive\/)?d\/f\/([A-Za-z0-9_-]+)\/?$/)
+  if(existing)return existing[0]
+  const id=/^[A-Za-z0-9_-]+$/.test(link)?link:String(d.file_id||'')
+  if(!/^[A-Za-z0-9_-]+$/.test(id))throw Error('Missing Drive ID')
+  const route='/d/f/'+id
+  try{
+   const probe=await fetch(route,{method:'HEAD',mode:'same-origin',redirect:'manual',credentials:'same-origin',signal})
+   if(probe.status===404)return '/drive'+route
+  }catch{}
+  return route
+ }
+ throw Error('Unsupported Drive API')
+}
+function driveOS(nav){
+ if(/Android/i.test(nav.userAgent))return 'android'
+ if(/iPhone|iPad|iPod/i.test(nav.userAgent)||(nav.platform==='MacIntel'&&nav.maxTouchPoints>1))return 'ios'
+ return 'desktop'
+}
+function driveNativeLink(html,path,origin,os){
+ if(!/^\/(?:drive\/)?d\/f\/[\w-]+\/?$/.test(path))return ''
+ const web=new URL(path,origin)
+ function literal(name){
+  const pattern=new RegExp('\\b'+name+'\\s*(?:(?:=|:)\\s*(?:function\\s*)?)?\\(\\s*\\)\\s*(?:=>\\s*)?(?:\\{\\s*return\\s*)?(["\'\x60]?)([^"\'\x60;{}\\s]+)\\1\\s*(?=[;,}\\n<])')
+  return (html.match(pattern)?.[2]||'').replace(/\\\//g,'/').replace(/\\u002f/ig,'/')
+ }
+ const ds=literal('getDriveDSID'),link=literal('getDriveLink')
+ if(!/^[\w.:-]{1,256}$/.test(ds)||/^(null|undefined)$/.test(ds))return ''
+ const id=path.split('/').filter(Boolean).pop()
+ if(![id,path,web.href,'/d/f/'+id,'d/f/'+id].includes(link))return ''
+ const qc=web.hostname.match(/^(.*?)\.quickconnect\.(?:to|cn)$/i)
+ const host=qc?(qc[1].split('.').at(-2)||qc[1]):web.host
+ const params=new URLSearchParams({scheme:'synodrive'})
+ const android=os==='android'
+ if(android)params.set('package','com.synology.dsdrive')
+ for(const [key,value] of Object.entries({permanent_link:link,ds_id:ds,host,https:web.protocol==='https:',origin_uri:web.href})){
+  params.set((android?(key==='https'?'B.':'S.'):'')+key,value)
+ }
+ if(android){
+  params.set('S.browser_fallback_url',web.href)
+  return 'intent://open/#Intent;'+params.toString().replaceAll('&',';')+';end'
+ }
+ return 'https://driveupdate.synology.com?'+params
+}
+async function lookupDriveApp(path,signal,os){
+ const controller=new AbortController()
+ const abort=()=>controller.abort()
+ signal.addEventListener('abort',abort,{once:true})
+ const timer=setTimeout(abort,2800)
+ try{
+  const response=await fetch(path,{mode:'same-origin',credentials:'same-origin',cache:'no-store',signal:controller.signal})
+  if(!response.ok||!response.headers.get('content-type')?.includes('text/html'))return ''
+  return driveNativeLink(await response.text(),path,location.origin,os)
+ }catch{return ''}
+ finally{clearTimeout(timer);signal.removeEventListener('abort',abort)}
+}
+let cancelDriveAttempt
+function launchDrive(path,os,native){
+ cancelDriveAttempt?.()
+ const web=new URL(path,location.origin).href
+ if(os!=='android'||!native)return void window.open(native||web,'_blank','noopener,noreferrer')
+ const target=native
+ let timer
+ function cancel(){
+  clearTimeout(timer)
+  window.removeEventListener('pagehide',cancel)
+  document.removeEventListener('visibilitychange',changed)
+  cancelDriveAttempt=null
+ }
+ function changed(){if(document.hidden)cancel()}
+ function fallback(){
+  cancel()
+  if(!document.hidden)location.assign(web)
+ }
+ cancelDriveAttempt=cancel
+ window.addEventListener('pagehide',cancel)
+ document.addEventListener('visibilitychange',changed)
+ timer=setTimeout(fallback,2400)
+ try{location.assign(target)}catch{fallback()}
+}
+function driveButton(box,x,signal){
+ const os=typeof navigator==='undefined'?'desktop':driveOS(navigator)
+ let href,native=''
+ const b=button(box,'Finding folder in Drive…',()=>{
+  if(href)launchDrive(href,os,native)
+  else return resolve()
+ },'on')
+ async function resolve(){
+  b.disabled=true;b.textContent='Finding folder in Drive…'
+  try{
+   href=await driveFolder(x,signal)
+   if(os!=='desktop'&&!signal.aborted)native=await lookupDriveApp(href,signal,os)
+   if(signal.aborted)return
+   b.textContent=native?'Open folder in Drive app':'Open folder in Synology Drive'
+   if(native){
+    const browser=button(box,'Open Drive in browser',()=>window.open(href,'_blank','noopener,noreferrer'))
+    b.after(browser)
+   }
+  }catch(e){
+   b.textContent='Retry Synology Drive'
+   b.title=e.message
+   if(!signal.aborted)$('note').textContent='Drive folder unavailable · '+e.message+'. You can still use File Station.'
+  }finally{b.disabled=false}
+ }
+ resolve()
+}
+let infoController
+async function showInfo(x){
+ if(!x||busy)return
+ const box=$('infoView')
+ $('libraryView').hidden=$('queueView').hidden=true
+ $('heading').textContent=x.video?'Video info':'Photo info'
+ $('note').textContent=''
+ box.hidden=false;box.replaceChildren()
+ const input=document.createElement('input')
+ input.value=x.name;input.readOnly=true;input.setAttribute('aria-label','Filename')
+ box.append(input)
+ const download=button(box,'Download original',async()=>{
+  download.disabled=true;download.textContent='Preparing original…'
+  try{await downloadOriginal(x)}finally{download.disabled=false;download.textContent='Download original'}
+ },'on')
+ if(!panel.open)panel.showModal()
+ function add(k,v){
+  const r=row(box),label=document.createElement('small'),value=document.createElement('div')
+  label.textContent=k;value.textContent=v;r.append(label,value)
+ }
+ add('Folder',folderPath(x))
+ infoController?.abort()
+ const controller=infoController=new AbortController()
+ driveButton(box,x,controller.signal)
+ photosLink(box,x,controller.signal)
+ button(box,'Open folder in File Station',()=>window.open(folderURL(x),'_blank','noopener,noreferrer'))
+ add('Format',x.name.split('.').pop().toUpperCase())
+ add('Size',bytes(x.size)+' · '+x.size.toLocaleString()+' bytes')
+ const video=stage.querySelector('video')
+ if(x.video&&video?.videoWidth)add('Dimensions',video.videoWidth+' × '+video.videoHeight+' px')
+ if(x.video&&Number.isFinite(video?.duration))add('Duration',Math.floor(video.duration/60)+':'+String(Math.floor(video.duration%60)).padStart(2,'0'))
+ const status=document.createElement('p');box.append(status)
+ status.textContent='Reading details…'
+ try{
+  const {modified,fields}=await detailsFor(x,controller.signal)
+  if(controller.signal.aborted)return
+  if(modified)add('File modified',new Date(modified*1000).toLocaleString())
+  for(const [k,v] of Object.entries(fields)){
+   if(k==='Location'){
+    let place
+    try{place=await placeName(v,controller.signal)}catch{place='Place lookup unavailable'}
+    if(controller.signal.aborted)return
+    add('City / region',place)
+    const credit=document.createElement('small')
+    credit.textContent='Approximate · U.S. Census Bureau 2019 / GeoNames (CC BY 4.0)'
+    box.append(credit)
+   }else add(k,v)
+   if(k==="Location")photoMap(box,v)
+  }
+  status.textContent=!x.video&&!fields.Camera&&!fields['Date taken']?'No readable camera or capture date in this preview.':''
+ }catch{status.textContent='Additional details unavailable.'}
+}
+$('info').onclick=()=>showInfo(finished()?null:deck[0])
+
+function show(library){
+ $('infoView').hidden=true
+ $('libraryView').hidden=!library;$('queueView').hidden=library;$('note').textContent=''
+ $('heading').textContent=library?'Library':'Deletion queue'
+ if(!panel.open)panel.showModal()
+}
+$('library').onclick=async()=>{
+ if(busy)return
+ show(true);draft=Object.assign(Object.create(null),rules);options();totals={};chosen();browse('')
+ try{
+  if(!station)totals=(await api('page',{stats:true})).totals
+  else for(const x of station)for(const p of Object.keys(rules))if(x.path.startsWith(p+'/')){
+   const t=totals[p]??=[0,0,0];t[+x.video]++;t[2]+=x.size
+  }
+  chosen()
+ }catch(e){warn(e)}
+}
+let account=''
+function queueRequest(action,x){
+ return api(action,{account,id:x.id,path:x.path,station:!!x.station,ticket:x.mark?.ticket})
+}
+async function fileStation(service,method,path,extra){
+ const body=new URLSearchParams({api:'SYNO.FileStation.'+service,version:service==='Delete'?1:2,method,path:JSON.stringify([path]),...extra})
+ const response=await requestDSM('/webapi/entry.cgi',{method:'POST',body})
+ const result=await response.json()
+ if(!response.ok||result.success!==true)throw Error('File Station '+method+' · '+(result.error?.code||response.status))
+ return result.data
+}
+async function deleteOne(x){
+ const path='/home/'+x.path
+ if(!x.mark?.ticket||!selected(rules,x.path)||x.path.split('/').some(n=>!n||/^[.@#]/.test(n))||/[\\\x00-\x1f]/.test(path))throw Error('Invalid queue entry')
+ const info=await fileStation('List','getinfo',path,{additional:'["size","time","mount_point_type"]'})
+ const f=info?.files?.[0],mtime=f?.additional?.time?.mtime
+ if(info?.files?.length!==1||f.path!==path||f.isdir!==false||!safe(f,path.slice(0,path.lastIndexOf('/')))||!Number.isSafeInteger(mtime)||Number(f.additional.size)!==x.size)throw Error('File missing or changed')
+ const raw=JSON.stringify([path,x.size,mtime])
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))
+ const id=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
+ const check=await queueRequest('eligible',x)
+ if(check.portable!==id)throw Error('File changed since review')
+ await fileStation('Delete','delete',path,{recursive:'false'})
+ if(station)station=station.filter(y=>y.id!==x.id)
+ historyStack=historyStack.filter(h=>h.x.id!==x.id)
+ try{await queueRequest('completed',x)}catch{throw Error('DSM deleted the file. Rescan to refresh the queue.')}
+}
+let sweeping=false,nextSweep=0
+const failedJobs=new Map()
+async function automaticCleanup(){
+ if(sweeping||!opened||busy||document.hidden||Date.now()<nextSweep||status!=='ready')return
+ sweeping=true
+ const token=epoch
+ nextSweep=Date.now()+300000
+ let removed=0
+ try{
+  const due=[]
+  for(let offset=0;;offset+=50){
+   const p=await page(true,offset)
+   if(token!==epoch)return
+   for(const x of p.rows)if(x.mark?.ticket&&x.mark.due<=Date.now())due.push(x)
+   if(offset+50>=p.counts[2]||!p.rows.length)break
+  }
+  for(const x of due){
+   if(token!==epoch||document.hidden)break
+   try{await deleteOne(x);removed++;failedJobs.delete(x.id)}
+   catch(e){failedJobs.set(x.id,e.message)}
+  }
+ }catch(e){warn(e)}
+ finally{
+  sweeping=false
+  if(removed&&token===epoch){revision++;load();if(panel.open&&!$('queueView').hidden)queue().catch(warn)}
+ }
+}
+async function queue(offset=0){
+ if(busy)return
+ show(false)
+ const box=$('queueView');box.replaceChildren()
+ const p=await page(true,offset)
+ $('note').textContent=p.counts[2]+' queued · '+bytes(p.counts[3])+' · Automatic deletion after 30 days. Restore to cancel. Restricted folders may require a signed-in session.'
+ for(const x of p.rows){
+  const r=row(box),ready=Date.now()>=x.mark.due
+  const detail=document.createElement('div')
+  detail.textContent=x.path+' · '+bytes(x.size)+' · '+(failedJobs.has(x.id)?'Retry pending · '+failedJobs.get(x.id):ready?'Pending automatic cleanup':('Deletes after '+new Date(x.mark.due).toLocaleString()))
+  r.append(detail)
+  const preview=button(r,'Preview',async()=>{
+   if(busy||preview.disabled)return
+   preview.disabled=true
+   const media=document.createElement(x.video?'video':'img')
+   media.setAttribute('style','display:block;width:100%;height:40dvh;object-fit:contain')
+   if(x.video){media.controls=true;media.playsInline=true;media.muted=true;media.src=original(x)}
+   else{
+    const u=await imageURL(x,false)
+    if(!u){preview.textContent='Unavailable';return}
+    if(!r.isConnected){URL.revokeObjectURL(u);return}
+    media.onload=()=>URL.revokeObjectURL(u);media.src=u
+   }
+   media.onerror=()=>{if(!x.video)URL.revokeObjectURL(media.src);media.remove();preview.textContent='Unavailable'}
+   r.append(media)
+   preview.textContent='Hide';preview.disabled=false
+   preview.onclick=()=>{media.hidden=!media.hidden;media.style.display=media.hidden?'none':'block';if(media.hidden&&x.video)media.pause();preview.textContent=media.hidden?'Preview':'Hide'}
+  })
+  button(r,'Restore',async()=>{if(busy)return;await save(x,null);historyStack=historyStack.filter(h=>h.x.id!==x.id);load();await queue(p.rows.length===1?Math.max(0,offset-50):offset)})
+ }
+ if(offset)button(box,'Previous',()=>queue(offset-50))
+ if(offset+50<p.counts[2])button(box,'Next',()=>queue(offset+50))
+}
+$('trash').onclick=()=>queue().catch(warn)
+panel.onclose=()=>{cancelDriveAttempt?.();infoController?.abort();$('infoView').replaceChildren();$('queueView').replaceChildren()}
+$('closePanel').onclick=()=>panel.close()
+async function start(extra={}){
+ if(busy)return
+ const next={scope:extra.rules?'':$('scope').value,mode:$('mode').value,limit:Number($('limit').value),type:['','photo','video'][$('filter').selectedIndex]}
+ await api('settings',{...extra,prefs:next})
+ if(extra.rules)rules=extra.rules
+ panel.close();reset(next)
+}
+function reset(p){
+ nextSweep=0;epoch++;started=Date.now();clearTimeout(timer);station=null;historyStack=[];deck=[];done=0;counts=[0,0,0,0];status='waiting';skipped=0
+ scope=p.scope||'';mode=p.mode||'random';limit=p.limit??50;type=p.type||''
+ $('filter').selectedIndex=['','photo','video'].indexOf(type);options();stage.dataset.key='reset';render();load()
+}
+$('begin').onclick=()=>start().catch(warn)
+$('apply').onclick=()=>start({rules:draft}).catch(warn)
+$('refresh').onclick=()=>start({refresh:true}).catch(warn)
+$('filter').onchange=()=>start().catch(warn)
+$('mix').onclick=()=>{$('mode').value='random';start().catch(warn)}
+let checking=false,opened=false,poll,deadline
+function signIn(){
+ const login=$('login')
+ if(!login.hidden)return
+ login.hidden=false
+ deadline=Date.now()+600000
+ const frame=document.createElement('iframe')
+ frame.title='DSM sign in'
+ frame.src='/'
+ frame.onload=()=>{
+  if(opened)return
+  try{
+   if(!frame.contentDocument?.body)throw Error()
+  }catch{
+   $('loginText').textContent='Open DSM in a new tab, sign in, then return here.'
+   frame.remove()
+  }
+ }
+ login.append(frame)
+ window.addEventListener('focus',resume)
+ document.addEventListener('visibilitychange',resume)
+}
+function resume(){
+ if(!document.hidden&&!opened&&!$('login').hidden)init()
+}
+async function init(){
+ if(checking||opened)return
+ checking=true
+ clearTimeout(poll)
+ try{
+  await refreshSession()
+  const state=await api('start')
+  if(!state.rules||!state.prefs)throw Error('Invalid library response')
+  opened=true
+  if(!$('login').hidden){
+   $('login').hidden=true
+   $('login').querySelector('iframe')?.remove()
+   window.removeEventListener('focus',resume)
+   document.removeEventListener('visibilitychange',resume)
+  }
+  account=state.account;rules=state.rules;reset(state.prefs)
+ }catch(e){
+  if(e.message==='SIGN_IN'){
+   signIn()
+   if(Date.now()<deadline)poll=setTimeout(resume,4000)
+   else $('loginText').textContent='Press Continue after signing in.'
+  }else if(!$('login').hidden)$('loginText').textContent=e.message+' · Press Continue to retry.'
+  else{$('empty').textContent='Library unavailable';warn(e)}
+ }finally{checking=false}
+}
+$('retry').onclick=()=>{deadline=Date.now()+600000;init()}
+if(typeof window.setInterval==='function')window.setInterval(automaticCleanup,60000)
+init()
+</script></html>
