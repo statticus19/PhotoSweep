@@ -35,7 +35,7 @@ Run python3 test_gateway.py and python3 test_index.py as an ordinary Linux user 
 On a missing session the launcher embeds the same-origin DSM root and checks for an authenticated gateway response for up to ten minutes. If framing is blocked, use Open DSM in a new tab and return to the original tab in the same browser. Continue retries manually. No credential form is implemented in PhotoSweep. A standalone mobile window may have separate cookies from Safari.
 
 ### 0.3.2
-The bundled red-winged blackbird comes from statticus19/link-in-bio. Keep decisions bridge both access modes per account on the same NAS using home-relative path, size and modification time in seconds. The next direct scan imports existing matching approvals. Renames, metadata changes and other NAS installations may cause another review. Equal path, size and timestamp can also mask a replacement. Skips are eligible again. Video adds HEAD handling, manual play and typed blob retry up to 100 MiB. No transcoding.
+Keep decisions bridge both access modes per account on the same NAS using home-relative path, size and modification time in seconds. The next direct scan imports existing matching approvals. Renames, metadata changes and other NAS installations may cause another review. Equal path, size and timestamp can also mask a replacement. Skips are eligible again. Video adds HEAD handling, manual play and typed blob retry up to 100 MiB. No transcoding.
 
 ### 0.4.1 media details
 
